@@ -1,0 +1,280 @@
+= BTS SIO - Étude de cas RestiLoc
+
+== Mission 1 - Gestion des prestations de remise en état (PREE)
+
+=== Question 1.1
+
+Pour intégrer la gestion des PREE, il faut garder les tables déjà la comme Dossier, Vehicule et Modele, et ensuite en rajouter d’autres. par exemple, on peut créer une table PREE avec la ref de la prestation, la ref du dossier, un numero d’ordre, un libellé, une description, une photo et le type de prestation. La clé primaire ça serait refPree et refDossier serait une clé étrangère qui pointe vers Dossier. Cette table elle servirait surtout a enregistrer chaque prestation de remise en état liée a un dossier d’expertise.
+
+Pour ce qui est des prestations de type peinture, on peut ajouter une table PreePeinture avec la ref de la PREE, l’élément de carrosserie concerné et le traitement a faire. La clé primaire ça serait refPree, qui est aussi une clé étrangère vers PREE. Ça permettrais donc de détailler un peu plus les prestations de peinture.
+
+Pour les prestations de type piece, faudrait ajouter une table Piece avec un identifiant, un libellé et une ref. Ensuite une table PreePiece qui permet d’associer une prestation a une ou plusieurs pieces avec leur quantité. Cette table contiendrait refPree, idPiece et quantite. La clé primaire serait composée de refPree et idPiece, avec des clés étrangères vers PREE et Piece.
+
+Au final, chaque PREE est liée a un dossier, et selon le type, ça peut etre soit une opération de peinture, soit un remplacement de piece.
+
+== Mission 2 - Gestion des rendez-vous
+
+=== Question 2.1
+
+La classe Expertise elle est abstraite parce que c’est quelque chose un peu général en fait, qu’on est pas censé instancier directement. Dans l’application, une expertise ça peut être plusieurs éléments, comme par exemple un rendez-vous client, un pool garage ou une indisponibiltié. Du coup la classe abstraite ça permet de regrouper tout ce qu’il y a en commun entre ces cas la, mais sans créer d’objet direct avec.
+
+En gros ça force a utiliser des classes plus précises (ce qu'on appelle les spécialisations), ce qui est mieux pour le fonctionnement du programme. Ça évite aussi de créer des objets trop généraux qui veulent rien dire niveau métier.
+
+=== Question 2.2
+
+Voici la méthode AjouterExpertisePool de la classe SocieteFinancement, comme vous verrez, elle est assez petite :
+
+[source,csharp]
+----
+public void AjouterExpertisePool(string dossier, DateTime dateHeure, string lieu, string adresse, string immat, string marque, string modele) {
+    ExpertisePool uneExpertise = new ExpertisePool(dossier, dateHeure, lieu, adresse, immat, marque, modele);
+    lesExpertises.Add(uneExpertise);
+}
+----
+
+=== Question 2.3
+
+Voici la méthode GetMotif de la classe Indisponibilite, de quoi faire encore plus petit :
+
+[source,csharp]
+----
+public string GetMotif() {
+    return motif;
+}
+----
+
+=== Question 2.4
+
+Voici la méthode LesExpertisesIndispos de la classe SocieteFinancement :
+
+[source,csharp]
+----
+public List<Expertise> LesExpertisesIndispos() {
+    List<Expertise> lesIndispos = new List<Expertise>();
+
+    foreach (Expertise uneExpertise in lesExpertises) {
+        if (uneExpertise.GetIndisponibilite() != null) {
+            lesIndispos.Add(uneExpertise);
+        }
+    }
+
+    return lesIndispos;
+}
+----
+
+=== Question 2.5
+
+Voici la méthode NbIndisponibilites qui retourne le nombre d'expertises indisponibles correspondant au motif passé en paramètre :
+
+[source,csharp]
+----
+public int NbIndisponibilites(string leMotif) {
+    int nb = 0;
+
+    foreach (Expertise uneExpertise in lesExpertises) {
+        if (uneExpertise.GetIndisponibilite() != null &&
+            uneExpertise.GetIndisponibilite().GetMotif() == leMotif) {
+            nb++;
+        }
+    }
+
+    return nb;
+}
+----
+
+== Mission 3 - Application mobile pour les experts
+
+=== Question 3.1
+
+Pour obtenir la liste des informations contenant la date, l'heure, l'immatriculation, la marque, le modèle et l'expert, triée par date et heure croissantes, on peut écrire la requête suivante.
+J'ai d'ailleurs ajouter quelque petit commentaires... Vous ne m'aurez pas
+[source,sql]
+----
+-- On sélectionne la date de la mission.
+SELECT M.dateMission,
+-- On sélectionne l'heure de début de la mission.
+       M.heureDebut,
+-- On sélectionne l'immatriculation du véhicule.
+       V.immatriculation,
+-- On sélectionne la marque du véhicule.
+       V.marque,
+-- On sélectionne le modèle du véhicule.
+       V.modele,
+-- On sélectionne le nom de l'expert.
+       E.nom,
+-- On sélectionne le prénom de l'expert.
+       E.prenom
+-- On indique la table principale utilisée pour la requête.
+FROM MissionExpertise M
+-- On joint la table Expert pour récupérer les informations de l'expert.
+JOIN Expert E ON M.idExpert = E.idExpert
+-- On joint la vue VehiculeExpertise pour récupérer les informations du véhicule.
+JOIN VehiculeExpertise V ON M.idMission = V.idMission
+-- On trie le résultat par date croissante puis par heure croissante.
+ORDER BY M.dateMission ASC, M.heureDebut ASC;
+----
+
+Pour obtenir le nombre de véhicules expertisés en 2018 pour chaque expert, on peut écrire la requête suivante.
+
+[source,sql]
+----
+-- On sélectionne l'identifiant de l'expert.
+SELECT E.idExpert,
+-- On sélectionne le nom de l'expert.
+       E.nom,
+-- On sélectionne le prénom de l'expert.
+       E.prenom,
+-- On compte le nombre de missions réalisées par expert et on nomme le résultat.
+       COUNT(M.idMission) AS nbVehiculesExpertises
+-- On précise la table principale utilisée.
+FROM Expert E
+-- On joint la table des missions pour relier chaque mission à son expert.
+JOIN MissionExpertise M ON E.idExpert = M.idExpert
+-- On conserve seulement les missions de l'année 2018.
+WHERE YEAR(M.dateMission) = 2018
+-- On regroupe les résultats par expert.
+GROUP BY E.idExpert, E.nom, E.prenom;
+----
+
+Pour obtenir la liste des garages ayant plus de 100 missions créées, on peut écrire la requête suivante.
+
+[source,sql]
+----
+-- On sélectionne l'identifiant du garage.
+SELECT G.idGarage,
+-- On sélectionne le nom du garage.
+       G.nom,
+-- On sélectionne la ville du garage.
+       G.ville,
+-- On sélectionne le téléphone du garage.
+       G.tel
+-- On précise la table principale utilisée.
+FROM Garage G
+-- On joint la table des missions pour relier chaque mission à un garage.
+JOIN MissionExpertise M ON G.idGarage = M.idGarage
+-- On regroupe les résultats par garage.
+GROUP BY G.idGarage, G.nom, G.ville, G.tel
+-- On ne conserve que les garages ayant plus de 100 missions.
+HAVING COUNT(M.idMission) > 100;
+----
+
+=== Question 3.2
+
+L’architecture de l’appli, dans les faits, c’est plusieurs éléments qui communiquent entre eux. L’application Android elle tourne sur le tléphone de l’expert, et elle envoie une requete HTTP au serveur web. Le serveur Apache, lui, reçoit la requete et il lance le script PHP qui correspond.
+
+Ensuite le script PHP, il va interroger la base de données SQL Server pour récupérer les missions. La base elle renvoie les données au script PHP, qui les transforme en format JSON. Après le serveur renvoie ce JSON a l’application Android, qui va l’interpréter et afficher les missions a l’écran.
+
+Du coup si il faudrait résumé en quelque mots, l’appli Android elle parle avec Apache et PHP, et eux ils parlent avec SQL Server.
+
+=== Question 3.3
+
+L’erreur en fait elle provient du fait que le nom du garage il n'est pas renvoyé par le service web, alors que l’interface elle doit l’afficher. Du coup faudrais corriger la requete SQL dans le fichier getLesMissionsByIdExpert.php pour ajouter le nom du garage dans le SELECT.
+
+Ensuite faut aussi vérifier dans ListAdapter.java que ce champ la il est bien récupéré et affiché au bon endroit dans l’interface. Donc dans les faits, le probleme, il est a la fois dans le service PHP et dans le code Android qui utilise le JSON.
+
+La correction dans le fichier PHP ça peut etre quelque chose comme ça :
+
+[source,php]
+----
+$sql = "SELECT idMission, heureDebut, ville, G.nom AS nomGarage, V.immatriculation AS immatriculation, marque, modele";
+----
+
+Ensuite, dans le fichier ListAdapter.java, il faut récupérer ce champ et l'afficher dans le TextView prévu pour ca.
+
+== Mission 4 - Cybersécurité et accompagnement de la transformation numérique
+
+=== Question 4.1.1
+
+Un premier risque majeur concerne l'intégrité des données. Si une mission d'expertise est modifiée ou supprimée frauduleusement, les informations utilisées pour la facturation deviennent fausses. Cela peut entraîner des erreurs financières et des contestations. Pour limiter ce risque, il faut mettre en place des droits d'accès stricts, des journaux d'audit et des sauvegardes régulières.
+
+Un second risque majeur concerne la disponibilité. Si la base de données devient indisponible à cause d'une panne, d'une attaque ou d'une erreur technique, les experts ne peuvent plus accéder à leurs missions. Cela bloque l'activité métier. Pour réduire ce risque, il faut prévoir des sauvegardes, de la redondance, ainsi qu'un plan de reprise d'activité.
+
+=== Question 4.1.2
+
+Le critère du DICP principalement visé par la photo est la preuve. En effet, la photo sert à démontrer l'existence réelle du dommage constaté sur le véhicule. Elle permet de justifier la prestation de remise en état et de répondre à d'éventuelles contestations du client. Elle constitue donc un élément de preuve dans le dossier.
+
+=== Question 4.2.1
+
+Une donnée à caractère personnel est une information qui permet d'identifier directement ou indirectement une personne. Par exemple, le nom, le prénom, l'adresse mail ou le login sont des données personnelles. Une donnée sensible est une catégorie particulière de donnée personnelle encore plus protégée par le RGPD, comme les données de santé, les opinions politiques, la religion ou les données biométriques. Dans la table `Expert`, les informations comme le nom, le prénom, l'email, le login et le mot de passe sont bien des données à caractère personnel, mais elles ne sont pas des données sensibles au sens strict du RGPD.
+
+=== Question 4.2.2
+
+Le hachage consiste à transformer un mot de passe en une empreinte dite mathématique non réversible. mais au fond, sa veux dire quoi ? et bien, dans les faits, sa veut dire qu'on ne stocke pas le mot de passe lui-même, mais seulement son résultat haché. Lorsqu'un utilisateur se connecte, le mot de passe saisi est haché à son tour puis comparé à l'empreinte enregistrée. Le hachage est mieux value que le chiffrement pour un mot de passe car un mot de passe n'a pas besoin d'être retrouvé en clair. Avec le chiffrement, si la clé de déchiffrement est compromise, tous les mots de passe peuvent être récupérés. Avec le hachage, cela n'est normalement pas possible. Un algorithme robuste recommandé par l'ANSSI est L'argon2.
+
+=== Question 4.3.1
+
+La ligne vulnérable est celle où la valeur idExpert est directement concaténée dans la requête SQL. Le problème vient du fait que la donnée transmise dans l'URL n'est pas contrôlée correctement et qu'elle est insérée telle quelle dans la requête. Un attaquant peut alors modifier la valeur pour changer le comportement de la requête, par exemple en essayant de récupérer des données qui ne lui appartiennent pas.
+
+La réécriture sécurisée avec une prepared request en PDO est la suivante :
+
+[source,php]
+----
+<?php
+// On récupère la valeur transmise dans l'URL.
+$id = $_GET['idExpert'];
+
+// On prépare la requête SQL avec des paramètres nommés.
+$sql = "SELECT idMission, heureDebut, ville, V.immatriculation AS immatriculation, marque, modele
+        FROM MissionExpertise M
+        JOIN Garage G ON M.idGarage = G.idGarage
+        JOIN VehiculeExpertise V ON M.idMission = V.idMission
+        WHERE idExpert = :idExpert
+        AND dateMission = :dateJour
+        ORDER BY heureDebut ASC";
+
+// On prépare la requête côté serveur.
+$stmt = $bdd->prepare($sql);
+
+// On exécute la requête en passant les valeurs de manière sécurisée.
+$stmt->execute([
+    ':idExpert' => $id,
+    ':dateJour' => date("Y-m-d")
+]);
+
+// On récupère tous les résultats sous forme de tableau associatif.
+$resultat = $stmt->fetchAll(PDO::FETCH_ASSOC);
+?>
+----
+
+=== Question 4.3.2
+
+La faille IDOR vient du fait que l'identifiant de l'expert est passé directement dans l'URL. sa voudrais donc dire qu'un utilisateur peut modifier lui-même la valeur et demander les missions d'un autre expert. Par exemple, un expert malveillant pourrait remplacer idExpert=2 par idExpert=1 ou idExpert=3 et ainsi accéder à des données qui ne sont pas fais pour lui. Le problème vient donc du fait que l'application s'appuie sur une référence directe non protégée et que le serveur ne vérifie pas suffisamment si l'utilisateur connecté a bien le droit d'accéder aux données demandées.
+
+=== Question 4.4.1
+
+Pour garantir la traçabilité des suppressions de missions, on peut créer la table d'audit suivante.
+
+[source,sql]
+----
+-- On crée la table qui stockera les suppressions de missions.
+CREATE TABLE AUDIT_SUPPRESSION (
+-- On stocke l'identifiant de la mission supprimée.
+idMissionSupprimee INT,
+-- On stocke la date et l'heure de la suppression.
+dateSuppression DATETIME
+-- On ferme la définition de la table.
+);
+----
+
+Ensuite, on peut écrire le déclencheur suivant en Transact-SQL.
+
+[source,sql]
+----
+-- On crée le déclencheur nommé trig_audit_delete_mission.
+CREATE TRIGGER trig_audit_delete_mission
+-- On précise la table surveillée.
+ON MissionExpertise
+-- On indique que le déclencheur s'exécute après une suppression.
+AFTER DELETE
+-- On ouvre le bloc du déclencheur.
+AS
+BEGIN
+    -- On insère dans la table d'audit les informations des missions supprimées.
+    INSERT INTO AUDIT_SUPPRESSION (idMissionSupprimee, dateSuppression)
+    -- On sélectionne l'identifiant supprimé et la date système.
+    SELECT idMission, GETDATE()
+    -- On lit les lignes supprimées dans la table logique deleted.
+    FROM deleted;
+-- On ferme le bloc du déclencheur.
+END;
+----
